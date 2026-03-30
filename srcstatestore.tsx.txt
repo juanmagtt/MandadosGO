@@ -1,0 +1,113 @@
+import React, { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export type PaymentMethod = 'cash' | 'card' | 'wallet';
+
+export type OrderService = 'Hacer mandado' | 'Enviar paquete' | 'Supermercado';
+
+export type Order = {
+  id: string;
+  service: OrderService;
+  pickup: string;
+  dropoff: string;
+  notes: string;
+  price: number;
+  createdAt: number;
+  status: 'Creado' | 'En camino' | 'Entregado';
+  paymentMethod?: PaymentMethod;
+  paid?: boolean;
+};
+
+type User = {
+  name: string;
+  phone: string;
+};
+
+type State = {
+  booted: boolean;
+  user: User | null;
+  currentOrder: Order | null;
+  history: Order[];
+};
+
+type Action =
+  | { type: 'BOOT'; payload: Pick<State, 'user' | 'history' | 'currentOrder'> }
+  | { type: 'LOGIN'; payload: User }
+  | { type: 'LOGOUT' }
+  | { type: 'CREATE_ORDER'; payload: Order }
+  | { type: 'UPDATE_CURRENT_ORDER'; payload: Partial<Order> }
+  | { type: 'COMPLETE_ORDER' }
+  | { type: 'SET_HISTORY'; payload: Order[] };
+
+const STORAGE_KEY = 'MANDADOSGO_V1';
+
+const initialState: State = {
+  booted: false,
+  user: null,
+  currentOrder: null,
+  history: [],
+};
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'BOOT':
+      return { ...state, booted: true, ...action.payload };
+    case 'LOGIN':
+      return { ...state, user: action.payload };
+    case 'LOGOUT':
+      return { ...state, user: null, currentOrder: null, history: [] };
+    case 'CREATE_ORDER':
+      return { ...state, currentOrder: action.payload, history: [action.payload, ...state.history] };
+    case 'UPDATE_CURRENT_ORDER':
+      if (!state.currentOrder) return state;
+      return {
+        ...state,
+        currentOrder: { ...state.currentOrder, ...action.payload },
+        history: state.history.map((o) => (o.id === state.currentOrder?.id ? { ...o, ...action.payload } : o)),
+      };
+    case 'COMPLETE_ORDER':
+      if (!state.currentOrder) return state;
+      return {
+        ...state,
+        currentOrder: { ...state.currentOrder, status: 'Entregado' },
+        history: state.history.map((o) => (o.id === state.currentOrder?.id ? { ...o, status: 'Entregado' } : o)),
+      };
+    case 'SET_HISTORY':
+      return { ...state, history: action.payload };
+    default:
+      return state;
+  }
+}
+
+type Store = State & {
+  dispatch: React.Dispatch<Action>;
+  login: (u: User) => void;
+  logout: () => void;
+  createOrder: (order: Omit<Order, 'id' | 'createdAt' | 'status'>) => Order;
+  setPayment: (method: PaymentMethod) => void;
+  markPaid: () => void;
+};
+
+const StoreContext = createContext<Store | null>(null);
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, initialState);
+
+  // Load persisted
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          dispatch({ type: 'BOOT', payload: { user: null, history: [], currentOrder: null } });
+          return;
+        }
+        const parsed = JSON.parse(raw) as Pick<State, 'user' | 'history' | 'currentOrder'>;
+        dispatch({ type: 'BOOT', payload: parsed });
+      } catch {
+        dispatch({ type: 'BOOT', payload: { user: null, history: [], currentOrder: null } });
+      }
+    })();
+  }, []);
+
+  // Persist on changes

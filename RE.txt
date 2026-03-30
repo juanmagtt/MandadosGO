@@ -1,0 +1,27 @@
+MandadosGO/
+  App.tsx
+  app.json
+  src/
+    navigation/
+      index.tsx
+    state/
+      store.tsx
+    theme/
+      colors.ts
+      ui.ts
+    components/
+      Button.tsx
+      Card.tsx
+      Input.tsx
+      ServiceCard.tsx
+    screens/
+      SplashScreen.tsx
+      LoginScreen.tsx
+      RegisterScreen.tsx
+      HomeScreen.tsx
+      NewOrderScreen.tsx
+      MapTrackingScreen.tsx
+      ChatScreen.tsx
+      PaymentsScreen.tsx
+      HistoryScreen.tsx
+      ProfileScreen.tsx
